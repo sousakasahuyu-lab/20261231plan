@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>12/31 大晦日リレー配信 希望時間調整</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --ok: #22c55e;
+    --warn: #ef4444;
+    --border: #334155;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    margin: 0;
+    padding: 16px;
+    line-height: 1.5;
+  }
+  .container { max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 1.4rem; margin-bottom: 4px; color: var(--accent); }
+  .sub { font-size: 0.85rem; color: var(--muted); margin-bottom: 20px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 20px;
+  }
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 12px;
+    align-items: end;
+  }
+  label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+  input, select, button {
+    width: 100%;
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #0f172a;
+    color: var(--text);
+    font-size: 0.95rem;
+    box-sizing: border-box;
+  }
+  button {
+    background: var(--accent);
+    color: #0f172a;
+    font-weight: bold;
+    border: none;
+    cursor: pointer;
+    transition: opacity 0.2s;
+  }
+  button:hover { opacity: 0.9; }
+  .timeline-wrap { overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 600px;
+    font-size: 0.85rem;
+  }
+  th, td {
+    border: 1px solid var(--border);
+    padding: 8px 6px;
+    text-align: center;
+  }
+  th { background: #0f172a; color: var(--muted); font-weight: normal; }
+  .slot-free { background: rgba(255,255,255,0.02); color: var(--muted); }
+  .slot-ok { background: rgba(34, 197, 94, 0.25); color: #86efac; font-weight: bold; }
+  .slot-conflict { background: rgba(239, 68, 68, 0.35); color: #fca5a5; font-weight: bold; }
+  .slot-final { border-left: 2px solid #f59e0b; }
+  .entry-list { display: flex; flex-direction: column; gap: 8px; }
+  .entry-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #0f172a;
+    padding: 10px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    gap: 10px;
+  }
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: bold;
+  }
+  .badge-ok { background: rgba(34,197,94,0.2); color: #86efac; }
+  .badge-warn { background: rgba(239,68,68,0.2); color: #fca5a5; }
+  .del-btn {
+    width: auto;
+    background: transparent;
+    border: 1px solid var(--warn);
+    color: var(--warn);
+    padding: 4px 10px;
+    font-size: 0.8rem;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>12/31 大晦日リレー配信 希望時間調整</h1>
+  <p class="sub">全11枠（各1〜2時間）／23:00〜25:00はラスト枠のため23:00までに11人分を配置します</p>
+
+  <div class="card">
+    <div class="form-grid">
+      <div>
+        <label>配信者名（名前）</label>
+        <input type="text" id="nameInput" placeholder="例：蒼逆さふゆ">
+      </div>
+      <div>
+        <label>希望開始時間</label>
+        <select id="startSelect"></select>
+      </div>
+      <div>
+        <label>配信時間</label>
+        <select id="durationSelect">
+          <option value="1">1時間</option>
+          <option value="2" selected>2時間</option>
+        </select>
+      </div>
+      <div>
+        <label>備考（任意）</label>
+        <input type="text" id="noteInput" placeholder="例：1時間でもOK">
+      </div>
+      <div>
+        <button id="addBtn">希望を登録する</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 style="font-size:1rem; margin-top:0;">時間帯ごとの空き・被り状況（リアルタイム更新）</h2>
+    <div class="timeline-wrap">
+      <table>
+        <thead>
+          <tr id="timeHeader"></tr>
+        </thead>
+        <tbody>
+          <tr id="timeBody"></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="font-size:0.78rem; color:var(--muted); margin-bottom:0; margin-top:8px;">
+      緑：1人希望（確定候補） ／ 赤：複数人被り（調整が必要） ／ 23:00〜25:00：ラスト枠
+    </p>
+  </div>
+
+  <div class="card">
+    <h2 style="font-size:1rem; margin-top:0;">登録済みメンバー一覧（<span id="countSpan">0</span> / 11人）</h2>
+    <div class="entry-list" id="entryList">読み込み中...</div>
+  </div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  // ★★★ ここにステップ1のfirebaseConfigを貼り付け ★★★
+  const firebaseConfig = {
+     apiKey: "AIzaSyDofsb4bYQtJxUPsRapI-OPmyipJjg-fs8",
+  authDomain: "plan-ff59b.firebaseapp.com",
+  projectId: "plan-ff59b",
+  storageBucket: "plan-ff59b.firebasestorage.app",
+  messagingSenderId: "983198488082",
+  appId: "1:983198488082:web:622d7f5285deffb4902acb"
+
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const colRef = collection(db, "relay_schedules");
+
+  // タイムラインの範囲設定（朝6:00 〜 25:00まで表示）
+  const START_HOUR = 6;
+  const END_HOUR = 25;
+
+  const startSelect = document.getElementById("startSelect");
+  for (let h = START_HOUR; h < END_HOUR; h++) {
+    const opt = document.createElement("option");
+    opt.value = h;
+    opt.textContent = `${h}:00〜`;
+    if (h === 12) opt.selected = true;
+    startSelect.appendChild(opt);
+  }
+
+  document.getElementById("addBtn").addEventListener("click", async () => {
+    const name = document.getElementById("nameInput").value.trim();
+    const start = parseInt(document.getElementById("startSelect").value, 10);
+    const duration = parseInt(document.getElementById("durationSelect").value, 10);
+    const note = document.getElementById("noteInput").value.trim();
+
+    if (!name) return alert("名前を入力してください");
+    if (start + duration > END_HOUR) return alert("25:00を超える設定はできません");
+
+    await addDoc(colRef, {
+      name,
+      start,
+      end: start + duration,
+      duration,
+      note,
+      createdAt: Date.now()
+    });
+
+    document.getElementById("nameInput").value = "";
+    document.getElementById("noteInput").value = "";
+  });
+
+  window.removeEntry = async (id) => {
+    if (!confirm("この希望を削除しますか？")) return;
+    await deleteDoc(doc(db, "relay_schedules", id));
+  };
+
+  // リアルタイム監視
+  const q = query(colRef, orderBy("start", "asc"));
+  onSnapshot(q, (snapshot) => {
+    const entries = [];
+    snapshot.forEach(d => entries.push({ id: d.id, ...d.data() }));
+    renderAll(entries);
+  });
+
+  function renderAll(entries) {
+    document.getElementById("countSpan").textContent = entries.length;
+
+    // 1. タイムライン表の描画
+    const header = document.getElementById("timeHeader");
+    const body = document.getElementById("timeBody");
+    header.innerHTML = "";
+    body.innerHTML = "";
+
+    for (let h = START_HOUR; h < END_HOUR; h++) {
+      const th = document.createElement("th");
+      th.textContent = `${h}:00`;
+      if (h >= 23) th.classList.add("slot-final");
+      header.appendChild(th);
+
+      const matched = entries.filter(e => h >= e.start && h < e.end);
+      const td = document.createElement("td");
+      if (h >= 23) td.classList.add("slot-final");
+
+      if (matched.length === 0) {
+        td.classList.add("slot-free");
+        td.textContent = "空き";
+      } else if (matched.length === 1) {
+        td.classList.add("slot-ok");
+        td.textContent = matched[0].name;
+      } else {
+        td.classList.add("slot-conflict");
+        td.innerHTML = `${matched.length}人被り<br><small>${matched.map(m => m.name).join(" / ")}</small>`;
+      }
+      body.appendChild(td);
+    }
+
+    // 2. リストの描画
+    const listEl = document.getElementById("entryList");
+    if (entries.length === 0) {
+      listEl.innerHTML = `<div style="color:var(--muted); font-size:0.9rem;">まだ登録がありません</div>`;
+      return;
+    }
+
+    listEl.innerHTML = entries.map(e => {
+      const isConflict = entries.some(other => other.id !== e.id && e.start < other.end && e.end > other.start);
+      return `
+        <div class="entry-item">
+          <div>
+            <strong>${escapeHtml(e.name)}</strong>
+            <span class="badge ${isConflict ? 'badge-warn' : 'badge-ok'}" style="margin-left:8px;">
+              ${e.start}:00 〜 ${e.end}:00（${e.duration}時間）${isConflict ? '・重複あり' : '・単独'}
+            </span>
+            ${e.note ? `<div style="font-size:0.8rem; color:var(--muted); margin-top:4px;">備考: ${escapeHtml(e.note)}</div>` : ''}
+          </div>
+          <button class="del-btn" onclick="removeEntry('${e.id}')">削除</button>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+</script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
